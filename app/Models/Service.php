@@ -9,8 +9,7 @@ class Service extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['nom_service', 'description', 'direction_id'];
-
+protected $fillable = ['code', 'nom_service', 'description', 'direction_id'];
     public function direction()
     {
         return $this->belongsTo(Direction::class);

@@ -43,16 +43,18 @@
     }
     .alerte-vide a { color: #856404; font-weight: 700; }
 
-    .buttons { display: flex; gap: 10px; margin-top: 24px; border-top: 1px solid #f0f0f0; padding-top: 20px; }
+    /* Boutons : alignés à droite, Enregistrer (vert) tout à droite */
+    .buttons { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 24px; border-top: 1px solid #f0f0f0; padding-top: 20px; }
     .btn {
         display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-        padding: 10px 24px; border-radius: 20px; text-decoration: none;
-        border: none; cursor: pointer; font-size: 13px; font-weight: 700; font-family: inherit; transition: 0.2s ease;
+        box-sizing: border-box; height: 42px; padding: 0 24px; border-radius: 21px; text-decoration: none;
+        border: 1.3px solid transparent; cursor: pointer; font-size: 13px; font-weight: 700;
+        font-family: inherit; line-height: 1; transition: 0.2s ease;
     }
-    .btn-save { background: #1A8969; color: white; box-shadow: 0 2px 8px rgba(26, 137, 105, 0.3); }
-    .btn-save:hover { background: #146e54; transform: translateY(-1px); }
+    .btn-save { background: #1A8969; color: white; border-color: #1A8969; box-shadow: 0 2px 8px rgba(26, 137, 105, 0.3); }
+    .btn-save:hover { background: #146e54; border-color: #146e54; transform: translateY(-1px); }
     .btn-save:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
-    .btn-cancel { background: white; color: #777; border: 1.3px solid #ccc; }
+    .btn-cancel { background: white; color: #777; border-color: #ccc; }
     .btn-cancel:hover { background: #f5f5f5; border-color: #999; }
 
     .grille-services { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
@@ -90,7 +92,7 @@
     @media (max-width: 560px) {
         .form-card { padding: 22px 18px; }
         .grille-services { grid-template-columns: 1fr; }
-        .buttons { flex-direction: column-reverse; }
+        .buttons { flex-direction: column-reverse; align-items: stretch; }
         .btn { width: 100%; }
     }
 </style>
@@ -146,8 +148,8 @@
         <button type="button" class="btn-ajouter-service" onclick="ajouterLigne()"><svg class="svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Ajouter un autre service</button>
 
         <div class="buttons">
-            <button type="submit" class="btn btn-save" id="btnEnregistrer"><svg class="svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg> Enregistrer</button>
             <a href="{{ route('admin.services.index') }}" class="btn btn-cancel">Annuler</a>
+            <button type="submit" class="btn btn-save" id="btnEnregistrer"><svg class="svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg> Enregistrer</button>
         </div>
     </form>
 

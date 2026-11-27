@@ -64,7 +64,7 @@
         cursor: pointer; transition: 0.2s ease; white-space: nowrap;
     }
     .btn-export .svg { width: 15px; height: 15px; }
-    .btn-export:hover { background: #1A8969; color: white; }    
+    .btn-export:hover { background: #1A8969; color: white; }
 
     .table-container {
         background: white;
@@ -497,6 +497,9 @@
                         };
                         $initiale = mb_strtoupper(mb_substr($utilisateur->name, 0, 1));
                         $expire = $utilisateur->compteExpire();
+
+                        // Garde seulement le sigle entre parenthèses : "DIRECTION ... (DME-HBS)" devient "DME-HBS"
+                        $abreger = fn ($nom) => preg_match('/\(([^()]*)\)\s*$/u', (string) $nom, $m) ? $m[1] : $nom;
                     @endphp
                     <tr>
                         <td>{{ $utilisateur->reference }}</td>
@@ -510,8 +513,8 @@
                         </td>
                         <td>{{ $utilisateur->email }}</td>
                         <td>{{ $utilisateur->telephone ?? '-' }}</td>
-                        <td>{{ $utilisateur->direction->nom_direction ?? '-' }}</td>
-                        <td>{{ $utilisateur->service->nom_service ?? '-' }}</td>
+                        <td title="{{ $utilisateur->direction->nom_direction ?? '' }}">{{ $abreger($utilisateur->direction->nom_direction ?? '-') }}</td>
+                        <td title="{{ $utilisateur->service->nom_service ?? '' }}">{{ $abreger($utilisateur->service->nom_service ?? '-') }}</td>
                         <td>
                             @if (in_array($utilisateur->role, ['agent', 'gestionnaire', 'admin'], true))
                                 <span class="role {{ $utilisateur->role }}">{{ $libelleRole }}</span>
@@ -799,7 +802,7 @@ if (table) {
                 .map(function (td) { return td.textContent.replace(/\s+/g, ' ').trim(); });
         });
         exporterVersExcel('Utilisateurs', entetes, donnees);
-    });    
+    });
 
     afficherPage();
 }

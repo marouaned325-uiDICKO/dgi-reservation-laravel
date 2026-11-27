@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Mail\ReservationStatut;
 use App\Models\Notification;
 use App\Models\Reservation;
+use App\Models\Salle;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
@@ -238,50 +240,64 @@ class ValidationController extends Controller
         $action = $request->input('action');
 
         if ($action === 'valider') {
-            $conflit = $reservation->salle->reservations()
-                ->where('id', '!=', $reservation->id)
-                ->where('statut', 'confirmee')
-                ->chevauche(
-                    Carbon::parse($reservation->date_reserv)->toDateString(),
-                    Carbon::parse($reservation->date_fin ?? $reservation->date_reserv)->toDateString(),
-                    $reservation->heure_debut,
-                    $reservation->heure_fin
-                )
-                ->exists();
+            $resultat = DB::transaction(function () use ($reservation, $u) {
+                // Verrou sur la salle : deux validations simultanées passent l'une après l'autre.
+                Salle::whereKey($reservation->salle_id)->lockForUpdate()->first();
+                $reservation->refresh();
 
-            if ($conflit) {
+                // Le statut est relu après le verrou : une autre validation a pu passer entre-temps.
+                if ($reservation->statut !== 'en_attente') {
+                    return ['erreur' => 'Cette demande a déjà été traitée.'];
+                }
+
+                $dateDebut = Carbon::parse($reservation->date_reserv)->toDateString();
+                $dateFin   = Carbon::parse($reservation->date_fin ?? $reservation->date_reserv)->toDateString();
+
+                $conflit = $reservation->salle->reservations()
+                    ->where('id', '!=', $reservation->id)
+                    ->where('statut', 'confirmee')
+                    ->chevauche($dateDebut, $dateFin, $reservation->heure_debut, $reservation->heure_fin)
+                    ->exists();
+
+                if ($conflit) {
+                    return ['erreur' => 'Une autre réservation est déjà confirmée sur ce créneau pour cette salle.'];
+                }
+
+                $reservation->statut = 'confirmee';
+                $reservation->traite_par = $u->id;
+                $reservation->traite_le = now();
+                $reservation->save();
+
+                $demandesConcurrentes = $reservation->salle->reservations()
+                    ->where('id', '!=', $reservation->id)
+                    ->where('statut', 'en_attente')
+                    ->chevauche($dateDebut, $dateFin, $reservation->heure_debut, $reservation->heure_fin)
+                    ->get();
+
+                foreach ($demandesConcurrentes as $demande) {
+                    $demande->statut = 'refusee';
+                    $demande->motif_refus = 'Salle indisponible : une autre réservation a été confirmée sur ce créneau.';
+                    $demande->traite_le = now();
+                    $demande->save();
+                }
+
+                return ['ok' => true, 'refusees' => $demandesConcurrentes];
+            });
+
+            if (isset($resultat['erreur'])) {
                 return redirect()->route('validation.index')
-                    ->withErrors(['conflit' => 'Une autre réservation est déjà confirmée sur ce créneau pour cette salle.']);
+                    ->withErrors(['conflit' => $resultat['erreur']]);
             }
 
-            $reservation->statut = 'confirmee';
-            $reservation->traite_par = $u->id;
-            $reservation->traite_le = now();
-            $reservation->save();
-
+            // Notifications et e-mails après la transaction :
+            // un échec d'envoi ne remet jamais en cause la décision (RG19).
             $this->notifier(
                 $reservation,
                 "Votre réservation de {$reservation->salle->nom} le {$reservation->date_reserv->format('d/m/Y')} a été confirmée.",
                 'confirmation'
             );
 
-            $demandesConcurrentes = $reservation->salle->reservations()
-                ->where('id', '!=', $reservation->id)
-                ->where('statut', 'en_attente')
-                ->chevauche(
-                    Carbon::parse($reservation->date_reserv)->toDateString(),
-                    Carbon::parse($reservation->date_fin ?? $reservation->date_reserv)->toDateString(),
-                    $reservation->heure_debut,
-                    $reservation->heure_fin
-                )
-                ->get();
-
-            foreach ($demandesConcurrentes as $demande) {
-                $demande->statut = 'refusee';
-                $demande->motif_refus = 'Salle indisponible : une autre réservation a été confirmée sur ce créneau.';
-                $demande->traite_le = now();
-                $demande->save();
-
+            foreach ($resultat['refusees'] as $demande) {
                 $this->notifier(
                     $demande,
                     "Votre réservation de {$demande->salle->nom} le {$demande->date_reserv->format('d/m/Y')} a été refusée. Motif : Salle indisponible sur ce créneau.",
@@ -298,11 +314,27 @@ class ValidationController extends Controller
                 'motif_refus.required' => 'Veuillez indiquer un motif de refus.',
             ]);
 
-            $reservation->statut = 'refusee';
-            $reservation->motif_refus = $request->input('motif_refus');
-            $reservation->traite_par = $u->id;
-            $reservation->traite_le = now();
-            $reservation->save();
+            $traitee = DB::transaction(function () use ($reservation, $request, $u) {
+                Salle::whereKey($reservation->salle_id)->lockForUpdate()->first();
+                $reservation->refresh();
+
+                if ($reservation->statut !== 'en_attente') {
+                    return false;
+                }
+
+                $reservation->statut = 'refusee';
+                $reservation->motif_refus = $request->input('motif_refus');
+                $reservation->traite_par = $u->id;
+                $reservation->traite_le = now();
+                $reservation->save();
+
+                return true;
+            });
+
+            if (! $traitee) {
+                return redirect()->route('validation.index')
+                    ->withErrors(['conflit' => 'Cette demande a déjà été traitée.']);
+            }
 
             $this->notifier(
                 $reservation,

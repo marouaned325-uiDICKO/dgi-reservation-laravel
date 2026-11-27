@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Directions et services de la DGI, lus dans database/seeders/data/structures_dgi.csv.
+ * Chaque direction et chaque service reçoit le code (CODE_STR) du fichier.
  * Peut être relancé sans créer de doublons.
  */
 class DirectionServiceSeeder extends Seeder
@@ -21,13 +22,16 @@ class DirectionServiceSeeder extends Seeder
         DB::transaction(function () use ($structures) {
             Model::unguarded(function () use ($structures) {
                 foreach ($structures['directions'] as $nomDirection => $services) {
-                    $direction = Direction::firstOrCreate(['nom_direction' => $nomDirection]);
+                    $direction = Direction::updateOrCreate(
+                        ['nom_direction' => $nomDirection],
+                        ['code' => $structures['codes_directions'][$nomDirection] ?? null]
+                    );
 
-                    foreach ($services as $nomService) {
-                        Service::firstOrCreate([
-                            'direction_id' => $direction->id,
-                            'nom_service'  => $nomService,
-                        ]);
+                    foreach ($structures['codes_services'][$nomDirection] as $nomService => $codeService) {
+                        Service::updateOrCreate(
+                            ['direction_id' => $direction->id, 'nom_service' => $nomService],
+                            ['code' => $codeService]
+                        );
                     }
                 }
             });

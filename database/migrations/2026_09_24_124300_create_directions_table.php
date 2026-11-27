@@ -10,6 +10,7 @@ return new class extends Migration
     {
         Schema::create('directions', function (Blueprint $table) {
             $table->id();
+            $table->string('code', 20)->nullable()->unique(); // CODE_STR du fichier services.csv
             $table->string('nom_direction');
             $table->timestamps();
         });

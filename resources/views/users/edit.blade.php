@@ -14,12 +14,15 @@
     input:focus, select:focus { outline: none; border-color: #1A8969; background: white; box-shadow: 0 0 0 3px rgba(26,137,105,.12); }
     .error { color: #d9534f; font-size: 12px; margin-top: 5px; }
     .note-admin { display: none; background: #fff8e1; border: 1px solid #ecd58a; border-left: 5px solid #D4AF37; color: #7a5d05; padding: 11px 14px; border-radius: 8px; font-size: 13px; margin-bottom: 16px; }
-    .buttons { display: flex; gap: 10px; margin-top: 8px; }
-    .btn { padding: 11px 26px; border-radius: 20px; text-decoration: none; border: none; cursor: pointer; font-size: 13px; font-weight: 700; font-family: inherit; }
-    .btn-save { background: #1A8969; color: white; }
-    .btn-save:hover { background: #146e54; }
-    .btn-cancel { background: white; color: #777; border: 1.3px solid #ccc; }
-    .btn-cancel:hover { background: #f5f5f5; }
+
+    /* Boutons : alignés à droite, Enregistrer (vert) tout à droite */
+    .buttons { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 20px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 42px; padding: 0 26px; border-radius: 21px; text-decoration: none; border: 1.3px solid transparent; cursor: pointer; font-size: 13px; font-weight: 700; font-family: inherit; line-height: 1; transition: 0.2s ease; }
+    .btn-save { background: #1A8969; color: white; border-color: #1A8969; box-shadow: 0 2px 8px rgba(26,137,105,.3); }
+    .btn-save:hover { background: #146e54; border-color: #146e54; }
+    .btn-cancel { background: white; color: #777; border-color: #ccc; }
+    .btn-cancel:hover { background: #f5f5f5; border-color: #999; }
+
     @media (max-width: 600px) { .form-row { grid-template-columns: 1fr; } .form-card { padding: 20px; } }
 </style>
 
@@ -85,8 +88,8 @@
 
 
         <div class="buttons">
-            <button type="submit" class="btn btn-save">Enregistrer</button>
             <a href="{{ route('admin.users.index') }}" class="btn btn-cancel">Annuler</a>
+            <button type="submit" class="btn btn-save">Enregistrer</button>
         </div>
     </form>
 </div>

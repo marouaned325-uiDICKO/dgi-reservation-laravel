@@ -672,7 +672,8 @@ button.envoi, input[type="submit"].envoi { opacity: .65; cursor: progress; }
 
                 @endif
 
-                @if(auth()->user()->role === 'agent')
+                {{-- Mes demandes : agent, gestionnaire et administrateur --}}
+                @if(in_array(auth()->user()->role, ['agent', 'gestionnaire', 'admin']))
 
                     <a href="{{ route('reservations.mes_demandes') }}"
                        class="{{ request()->routeIs('reservations.mes_demandes') ? 'active' : '' }}">
@@ -680,16 +681,13 @@ button.envoi, input[type="submit"].envoi { opacity: .65; cursor: progress; }
                     </a>
 
                 @endif
+
                 @if(in_array(auth()->user()->role, ['gestionnaire', 'admin']))
 
                     <a href="{{ route('validation.index') }}"
                        class="{{ request()->routeIs('validation.*') ? 'active' : '' }}">
                         <span class="ic"><svg class="svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg></span> Les réservations
                     </a>
-
-                @endif
-
-                @if(in_array(auth()->user()->role, ['gestionnaire', 'admin']))
 
                     <div class="sidebar-title espace">
                         Gestion
@@ -753,7 +751,7 @@ button.envoi, input[type="submit"].envoi { opacity: .65; cursor: progress; }
             @endauth
 
         </div>
-
+        
         <main class="main" id="contenu" tabindex="-1">
             {{-- Ajouts et modifications : bandeau vert en haut de la page --}}
             @include('partials.bandeau-succes')

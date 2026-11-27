@@ -7,6 +7,10 @@
 @php
     $maintenant = now();
 
+    // Heures d'ouverture : servent à décider si deux réservations "se suivent" (voir $regrouper)
+    $debutJournee = '08:00';
+    $finJournee   = '17:00';
+
     // Réservations confirmées NON terminées (celles dont l'heure de fin est passée disparaissent)
     $occupations = \App\Models\Reservation::where('statut', 'confirmee')
         ->whereRaw('COALESCE(date_fin, date_reserv) >= ?', [$maintenant->toDateString()])
@@ -23,35 +27,85 @@
         })
         ->groupBy('salle_id');
 
-    // La réservation occupe-t-elle la salle à cet instant ?
-    $estEnCours = function ($r) use ($maintenant) {
+    /**
+     * Regroupe les réservations qui se suivent en une seule plage.
+     * Une réservation est collée à la précédente si :
+     *  - elle commence le lendemain de la fin de la précédente,
+     *  - la précédente va jusqu'à la fin de la journée (pas d'heure de fin, ou fin >= $finJournee),
+     *  - elle commence en début de journée (pas d'heure de début, ou début <= $debutJournee).
+     * Chaque plage : debut / fin (dates), hd = heure de début du 1er jour, hf = heure de fin du dernier jour.
+     */
+    $regrouper = function ($reservations) use ($debutJournee, $finJournee) {
+        $plages = [];
+
+        foreach ($reservations as $r) {
+            $debut = \Carbon\Carbon::parse($r->date_reserv)->startOfDay();
+            $fin = \Carbon\Carbon::parse($r->date_fin ?? $r->date_reserv)->startOfDay();
+            $avecHeures = $r->heure_debut && $r->heure_fin; // sans les deux heures : journée entière
+            $hd = $avecHeures ? substr($r->heure_debut, 0, 5) : null;
+            $hf = $avecHeures ? substr($r->heure_fin, 0, 5) : null;
+
+            $i = count($plages) - 1;
+            if ($i >= 0) {
+                $p = $plages[$i];
+                $lendemain = $debut->equalTo($p['fin']->copy()->addDay());
+                $precedenteJusquAuSoir = $p['hf'] === null || $p['hf'] >= $finJournee;
+                $commenceEnDebutDeJournee = $hd === null || $hd <= $debutJournee;
+
+                if ($lendemain && $precedenteJusquAuSoir && $commenceEnDebutDeJournee) {
+                    $plages[$i]['fin'] = $fin;  // on prolonge la plage
+                    $plages[$i]['hf'] = $hf;    // et on reprend l'heure de fin de la dernière
+                    continue;
+                }
+            }
+
+            $plages[] = ['debut' => $debut, 'fin' => $fin, 'hd' => $hd, 'hf' => $hf];
+        }
+
+        return $plages;
+    };
+
+    // La plage occupe-t-elle la salle à cet instant ?
+    $estEnCours = function (array $p) use ($maintenant) {
         $jour = $maintenant->toDateString();
-        $debutJour = \Carbon\Carbon::parse($r->date_reserv)->toDateString();
-        $finJour = \Carbon\Carbon::parse($r->date_fin ?? $r->date_reserv)->toDateString();
+        $h = $maintenant->format('H:i');
+        $debutJour = $p['debut']->toDateString();
+        $finJour = $p['fin']->toDateString();
 
         if ($jour < $debutJour || $jour > $finJour) {
             return false;
         }
-        if (!$r->heure_debut || !$r->heure_fin) {
-            return true; // sans heures : journée entière
+        if ($jour === $debutJour && $p['hd'] && $h < $p['hd']) {
+            return false;
+        }
+        if ($jour === $finJour && $p['hf'] && $h >= $p['hf']) {
+            return false;
         }
 
-        $h = $maintenant->format('H:i');
-
-        return substr($r->heure_debut, 0, 5) <= $h && $h < substr($r->heure_fin, 0, 5);
+        return true;
     };
 
-    $libellePeriode = function ($r) {
-        $debut = \Carbon\Carbon::parse($r->date_reserv);
-        $fin = $r->date_fin ? \Carbon\Carbon::parse($r->date_fin) : $debut;
-        return $debut->isSameDay($fin)
-            ? 'le ' . $debut->format('d/m/Y')
-            : 'du ' . $debut->format('d/m/Y') . ' au ' . $fin->format('d/m/Y');
-    };
+    $libellePeriode = fn (array $p) => $p['debut']->equalTo($p['fin'])
+        ? 'le ' . $p['debut']->format('d/m/Y')
+        : 'du ' . $p['debut']->format('d/m/Y') . ' au ' . $p['fin']->format('d/m/Y');
 
-    $libelleHeures = fn ($r) => ($r->heure_debut && $r->heure_fin)
-        ? substr($r->heure_debut, 0, 5) . ' - ' . substr($r->heure_fin, 0, 5)
-        : 'Journée entière';
+    $libelleHeures = function (array $p) {
+        $memeJour = $p['debut']->equalTo($p['fin']);
+
+        if ($p['hd'] && $p['hf']) {
+            return $memeJour
+                ? $p['hd'] . ' - ' . $p['hf']
+                : 'À partir de ' . $p['hd'] . ' · jusqu\'à ' . $p['hf'];
+        }
+        if ($p['hd']) {
+            return 'À partir de ' . $p['hd'];
+        }
+        if ($p['hf']) {
+            return 'Jusqu\'à ' . $p['hf'];
+        }
+
+        return 'Journée entière';
+    };
 @endphp
 
 <style>
@@ -252,8 +306,11 @@
                     ->map(fn ($e) => trim($e))
                     ->filter()
                     ->values();
+
+                // Réservations de la salle, regroupées quand elles se suivent
                 $periodes = $occupations->get($salle->id, collect());
-                $enCours = $periodes->first($estEnCours);
+                $plages = $regrouper($periodes);
+                $enCours = collect($plages)->first($estEnCours);
             @endphp
 
             <div class="salle-card" data-nom="{{ mb_strtolower($salle->nom . ' ' . ($salle->localite ?? '')) }}" onclick="ouvrirDetails({{ $salle->id }})">
@@ -271,23 +328,23 @@
                     <div>
                         <div class="salle-localite-ligne">
                             <span class="ville"><svg class="svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg> {{ $salle->localite ?? '-' }}</span>
-                            @if ($periodes->isNotEmpty())
-                                @php $prochaine = $enCours ?? $periodes->first(); @endphp
-                                <span class="occupation">
-                                    Occupée
-                                    @if ($enCours)
-                                        @if ($enCours->heure_fin)
-                                            jusqu'à {{ substr($enCours->heure_fin, 0, 5) }}
-                                        @else
-                                            jusqu'au {{ \Carbon\Carbon::parse($enCours->date_fin ?? $enCours->date_reserv)->format('d/m/Y') }}
-                                        @endif
-                                    @else
-                                        le {{ \Carbon\Carbon::parse($prochaine->date_reserv)->format('d/m') }}
-                                        @if ($prochaine->heure_debut)
-                                            à {{ substr($prochaine->heure_debut, 0, 5) }}
-                                        @endif
-                                    @endif
-                                </span>
+                            @if (count($plages) > 0)
+                                @php
+                                    $prochaine = $enCours ?? $plages[0];
+                                    if ($enCours) {
+                                        if ($enCours['hf']) {
+                                            $texteOccupation = $enCours['fin']->isToday()
+                                                ? "jusqu'à " . $enCours['hf']
+                                                : "jusqu'au " . $enCours['fin']->format('d/m') . ' à ' . $enCours['hf'];
+                                        } else {
+                                            $texteOccupation = "jusqu'au " . $enCours['fin']->format('d/m/Y');
+                                        }
+                                    } else {
+                                        $texteOccupation = 'le ' . $prochaine['debut']->format('d/m')
+                                            . ($prochaine['hd'] ? ' à ' . $prochaine['hd'] : '');
+                                    }
+                                @endphp
+                                <span class="occupation">Occupée {{ $texteOccupation }}</span>
                             @else
                                 <span class="occupation libre">Libre</span>
                             @endif
@@ -334,14 +391,14 @@
                         @endif
 
                         <div class="modale-section-titre">Réservations confirmées à venir</div>
-                        @if ($periodes->isNotEmpty())
+                        @if (count($plages) > 0)
                             <ul class="liste-occupations">
-                                @foreach ($periodes as $r)
+                                @foreach ($plages as $p)
                                     <li>
                                         <span class="occ-date">
-                                            {{ $estEnCours($r) ? 'En cours' : 'Réservée' }} {{ $libellePeriode($r) }}
+                                            {{ $estEnCours($p) ? 'En cours' : 'Réservée' }} {{ $libellePeriode($p) }}
                                         </span>
-                                        <span class="occ-heure">{{ $libelleHeures($r) }}</span>
+                                        <span class="occ-heure">{{ $libelleHeures($p) }}</span>
                                     </li>
                                 @endforeach
                             </ul>

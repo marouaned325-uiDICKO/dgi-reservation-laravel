@@ -16,8 +16,7 @@ class StructuresDgi
 {
     private const FICHIER = __DIR__ . '/data/structures_dgi.csv';
 
-    private const DIRECTION_GENERALE = 'DIRECTION GENERALE DES IMPOTS';
-
+    private const DIRECTION_GENERALE = 'DIRECTION GENERALE DES IMPOTS (DGI)';
     /** Noms mal saisis dans le fichier source, corrigés par code de structure. */
     private const NOMS_CORRIGES = [
         'DC07' => 'DIRECTION DES ENQUETES ET DES RECHERCHES FISCALES',
@@ -25,7 +24,7 @@ class StructuresDgi
         '3'    => 'DIRECTION DES MOYENNES ENTREPRISES DES HAUTS-BASSINS',
     ];
 
-    /** @return array{directions: array<string, string[]>, localites: string[]} */
+    /** @return array{directions: array<string, string[]>, localites: string[], codes_directions: array<string, ?string>, codes_services: array<string, array<string, string>>} */
     public static function charger(string $fichier = self::FICHIER): array
     {
         $lignes = self::lireLignes($fichier);
@@ -55,7 +54,9 @@ class StructuresDgi
             $enfants[$racine($l)][] = $l;
         }
 
-        $directions = [];
+        $directions      = [];   // nom direction => liste des noms de services
+        $codesDirections = [];   // nom direction => code (CODE_STR du CSV)
+        $codesServices   = [];   // nom direction => [nom service => code]
         $dg = [];
 
         foreach ($enfants as $codeRacine => $membres) {
@@ -75,11 +76,20 @@ class StructuresDgi
             }
 
             $nomDirection = self::NOMS_CORRIGES[$codeRacine] ?? $tete['libelle'];
-            $directions[$nomDirection] = self::nommerServices($services, $parCode);
+            if ($tete['sigle'] !== '' && mb_strtoupper($tete['sigle']) !== mb_strtoupper($nomDirection)) {
+                $nomDirection .= ' (' . $tete['sigle'] . ')';
+            }            $nommes = self::nommerServices($services, $parCode);   // nom service => code
+
+            $directions[$nomDirection]      = array_keys($nommes);
+            $codesDirections[$nomDirection] = $codeRacine;
+            $codesServices[$nomDirection]   = $nommes;
         }
 
         if ($dg) {
-            $directions[self::DIRECTION_GENERALE] = self::nommerServices($dg, $parCode);
+            $nommes = self::nommerServices($dg, $parCode);
+            $directions[self::DIRECTION_GENERALE]      = array_keys($nommes);
+            $codesDirections[self::DIRECTION_GENERALE] = null;   // direction regroupée : pas de code dans le CSV
+            $codesServices[self::DIRECTION_GENERALE]   = $nommes;
         }
 
         ksort($directions);
@@ -87,13 +97,20 @@ class StructuresDgi
         $localites = array_values(array_unique(array_filter(array_map(fn ($l) => $l['localite'], $lignes))));
         sort($localites, SORT_LOCALE_STRING);
 
-        return ['directions' => $directions, 'localites' => $localites];
+        return [
+            'directions'       => $directions,
+            'localites'        => $localites,
+            'codes_directions' => $codesDirections,
+            'codes_services'   => $codesServices,
+        ];
     }
 
     /**
      * « LIBELLE (SIGLE) ». Quand deux structures d'une même direction portent le même nom
      * (ex. un « Service d'assiette » par centre des impôts), on ajoute le sigle de leur
      * structure de rattachement, puis le code si ce n'est pas encore assez.
+     *
+     * @return array<string, string> nom du service => code du service (CSV), trié par nom
      */
     private static function nommerServices(array $services, array $parCode = []): array
     {
@@ -119,13 +136,12 @@ class StructuresDgi
             if (isset($noms[$nom])) {
                 $nom .= ' [' . $s['code'] . ']';
             }
-            $noms[$nom] = $nom;
+            $noms[$nom] = $s['code'];
         }
 
-        $liste = array_values($noms);
-        sort($liste, SORT_LOCALE_STRING);
+        ksort($noms, SORT_LOCALE_STRING);
 
-        return $liste;
+        return $noms;
     }
 
     private static function lireLignes(string $fichier): array

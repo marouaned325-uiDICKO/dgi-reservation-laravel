@@ -12,6 +12,23 @@
     }
     .page-header h2 { color: #1A8969; font-size: 18px; }
 
+    .entete-droite { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+
+    .btn-reserver {
+        display: inline-flex; align-items: center; gap: 6px;
+        background: #1A8969; color: white; text-decoration: none;
+        padding: 9px 18px; border-radius: 20px;
+        font-size: 12.5px; font-weight: 700; font-family: inherit;
+        box-shadow: 0 2px 8px rgba(26, 137, 105, 0.3);
+        transition: 0.2s ease; white-space: nowrap;
+    }
+    .btn-reserver:hover {
+        background: #146e54;
+        box-shadow: 0 4px 12px rgba(26, 137, 105, 0.4);
+        transform: translateY(-1px);
+    }
+    .btn-reserver .svg { width: 15px; height: 15px; }
+
     .barre-controles {
         display: flex; justify-content: space-between; align-items: center;
         margin-bottom: 10px; flex-wrap: wrap; gap: 10px;
@@ -148,6 +165,10 @@
     .item-consulter { color: #1565c0; }
     .item-consulter .ic { background: #e3f2fd; }
 
+    .item-attestation { color: #8a6d00; }
+    .item-attestation .ic { background: #fff6d6; }
+    .menu-actions .item-attestation:hover { background: #fffaea; }
+
     .item-valider { color: #1A8969; }
     .item-valider .ic { background: #e8f5e9; }
     .menu-actions .item-valider:hover { background: #f0f8f2; }
@@ -207,12 +228,69 @@
         margin-top: 16px; background: #fdeaea; color: #d9534f;
         padding: 10px 14px; border-radius: 8px; font-size: 13px;
     }
-    .modale-detail-fermer {
-        margin-top: 22px; width: 100%; padding: 10px; border: none; border-radius: 20px;
-        background: #1A8969; color: white; font-size: 14px; font-weight: 700; cursor: pointer;
-        font-family: inherit; transition: 0.2s ease;
+
+    /* ----- Boutons du bas : Fermer + Valider / Attestation sur la même ligne ----- */
+    .modale-detail-actions {
+        display: flex;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        gap: 12px;
+        margin-top: 24px;
+        padding-top: 18px;
+        border-top: 1px solid #eee;
     }
-    .modale-detail-fermer:hover { background: #146e54; }
+    .modale-detail-actions button {
+        flex: 1 1 0;
+        width: auto;
+        min-width: 0;
+        margin: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 11px 14px;
+        border-radius: 24px;
+        font-size: 13.5px;
+        font-weight: 700;
+        font-family: inherit;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: 0.2s ease;
+    }
+    .modale-detail-actions .svg { width: 16px; height: 16px; }
+
+    /* Fermer (seul : vert plein ; avec un autre bouton : bouton secondaire) */
+    .modale-detail-fermer {
+        border: 1.5px solid #1A8969;
+        background: #1A8969;
+        color: white;
+    }
+    .modale-detail-fermer:hover { background: #146e54; border-color: #146e54; }
+
+    .modale-detail-fermer.secondaire {
+        background: white;
+        color: #666;
+        border: 1.5px solid #ccc;
+    }
+    .modale-detail-fermer.secondaire:hover {
+        background: #f5f5f5;
+        border-color: #999;
+        color: #333;
+    }
+
+    /* Valider / Attestation PDF */
+    .modale-detail-valider {
+        border: 1.5px solid #1A8969;
+        background: #1A8969;
+        color: white;
+        box-shadow: 0 3px 10px rgba(26, 137, 105, 0.3);
+    }
+    .modale-detail-valider:hover {
+        background: #146e54;
+        border-color: #146e54;
+        box-shadow: 0 5px 14px rgba(26, 137, 105, 0.4);
+        transform: translateY(-1px);
+    }
 
     /* ===== Modales validation / refus ===== */
     .modale-fond-action {
@@ -292,21 +370,35 @@
         'annulee'    => 'Annulée',
     ];
     $libellesRole = ['agent' => 'Agent', 'gestionnaire' => 'Gestionnaire'];
+
+    // Garde seulement le sigle entre parenthèses : "DIRECTION ... (DME-HBS)" devient "DME-HBS"
+    $abreger = fn ($nom) => preg_match('/\(([^()]*)\)\s*$/u', (string) $nom, $m) ? $m[1] : $nom;
+
+    // Lien de téléchargement de l'attestation
+    $urlAttestation = fn ($r) => route('reservations.attestation', ['reservation' => $r->id, 'telecharger' => 1]);
 @endphp
 
 <div class="page-header">
     <h2>Demandes de réservation</h2>
 
-    <form method="GET" action="{{ route('validation.index') }}" style="display:flex; align-items:center; gap:8px;">
-        <span class="texte-filtre">Statut :</span>
-        <select id="filtreStatut" name="statut" aria-label="Filtrer par statut" onchange="this.form.submit()">
-            <option value="toutes" @selected($statut == 'toutes')>Tous les statuts</option>
-            <option value="en_attente" @selected($statut == 'en_attente')>En attente</option>
-            <option value="confirmee" @selected($statut == 'confirmee')>Confirmées</option>
-            <option value="refusee" @selected($statut == 'refusee')>Refusées</option>
-            <option value="annulee" @selected($statut == 'annulee')>Annulées</option>
-        </select>
-    </form>
+    <div class="entete-droite">
+        {{-- Mène à la liste des salles, où l'on choisit la salle à réserver --}}
+        <a href="{{ url('/salles') }}" class="btn-reserver">
+            <svg class="svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            Réserver une salle
+        </a>
+
+        <form method="GET" action="{{ route('validation.index') }}" style="display:flex; align-items:center; gap:8px;">
+            <span class="texte-filtre">Statut :</span>
+            <select id="filtreStatut" name="statut" aria-label="Filtrer par statut" onchange="this.form.submit()">
+                <option value="toutes" @selected($statut == 'toutes')>Tous les statuts</option>
+                <option value="en_attente" @selected($statut == 'en_attente')>En attente</option>
+                <option value="confirmee" @selected($statut == 'confirmee')>Confirmées</option>
+                <option value="refusee" @selected($statut == 'refusee')>Refusées</option>
+                <option value="annulee" @selected($statut == 'annulee')>Annulées</option>
+            </select>
+        </form>
+    </div>
 </div>
 
 @if ($errors->any())
@@ -370,6 +462,12 @@
                 $statutAffiche = $estExpiree ? 'refusee' : $r->statut;
                 $libelleStatut = $libellesStatut[$statutAffiche] ?? ucfirst(str_replace('_', ' ', $statutAffiche));
 
+                // Peut-on encore valider / refuser cette demande ?
+                $peutTraiter = $r->statut === 'en_attente' && ! $estExpiree;
+
+                // Attestation téléchargeable seulement si la réservation est confirmée
+                $estConfirmee = $r->statut === 'confirmee';
+
                 $nomDirection = is_object($r->direction) ? ($r->direction->nom_direction ?? '-') : ($r->direction ?? '-');
                 $nomService = is_object($r->service) ? ($r->service->nom_service ?? '-') : ($r->service ?? '-');
 
@@ -391,7 +489,7 @@
             <tr>
                 <td>{{ $r->reference }}</td>
                 <td>{{ $r->utilisateur->name ?? 'Utilisateur supprimé' }}</td>
-                <td>{{ $nomDirection }} / {{ $nomService }}</td>
+                <td title="{{ $nomDirection }} / {{ $nomService }}">{{ $abreger($nomDirection) }} / {{ $abreger($nomService) }}</td>
                 <td>{{ $r->salle->nom ?? 'Salle supprimée' }} ({{ $r->salle->localite ?? '-' }})</td>
                 <td>{{ $r->motif }}</td>
                 <td>{{ $periode }}</td>
@@ -410,7 +508,13 @@
                                 <span class="ic"><svg class="svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span> Consulter
                             </button>
 
-                            @if ($r->statut === 'en_attente' && ! $estExpiree)
+                            @if ($estConfirmee)
+                                <button type="button" class="item-action item-attestation" onclick="window.location.href='{{ $urlAttestation($r) }}'">
+                                    <span class="ic"><svg class="svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M5 21h14"/></svg></span> Attestation PDF
+                                </button>
+                            @endif
+
+                            @if ($peutTraiter)
                                 <div class="separateur"></div>
 
                                 <button type="button" class="item-action item-valider" onclick="ouvrirModaleValidation({{ $r->id }})">
@@ -501,7 +605,27 @@
                                     <div class="modale-detail-refus">Motif du refus : {{ $r->motif_refus }}</div>
                                 @endif
 
-                                <button type="button" class="modale-detail-fermer" onclick="fermerDetail({{ $r->id }})">Fermer</button>
+                                {{-- Boutons du bas : Fermer + Valider / Attestation PDF sur la même ligne --}}
+                                <div class="modale-detail-actions">
+                                    <button type="button" class="modale-detail-fermer {{ ($peutTraiter || $estConfirmee) ? 'secondaire' : '' }}" onclick="fermerDetail({{ $r->id }})">
+                                        <svg class="svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                                        Fermer
+                                    </button>
+
+                                    @if ($peutTraiter)
+                                        <button type="button" class="modale-detail-valider" onclick="fermerDetail({{ $r->id }}); ouvrirModaleValidation({{ $r->id }})">
+                                            <svg class="svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>
+                                            Valider
+                                        </button>
+                                    @endif
+
+                                    @if ($estConfirmee)
+                                        <button type="button" class="modale-detail-valider" onclick="window.location.href='{{ $urlAttestation($r) }}'">
+                                            <svg class="svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M5 21h14"/></svg>
+                                            Attestation PDF
+                                        </button>
+                                    @endif
+                                </div>
                             </div>
                         </div>
                     </div>

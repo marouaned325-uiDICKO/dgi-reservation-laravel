@@ -503,9 +503,9 @@
         </thead>
         <tbody id="listeDirections">
             @forelse ($directions as $direction)
-            <tr class="ligne-direction" data-nom="{{ strtolower('DIR-' . str_pad($direction->id, 3, '0', STR_PAD_LEFT) . ' ' . $direction->nom_direction . ' ' . $direction->services->pluck('nom_service')->implode(' ')) }}">
-                <td class="col-reference">DIR-{{ str_pad($direction->id, 3, '0', STR_PAD_LEFT) }}</td>
-                <td class="col-direction">{{ $direction->nom_direction }}</td>
+            @php $reference = $direction->code ?? ('DIR-' . str_pad($direction->id, 3, '0', STR_PAD_LEFT)); @endphp
+            <tr class="ligne-direction" data-nom="{{ strtolower($reference . ' ' . $direction->nom_direction . ' ' . $direction->services->pluck('nom_service')->implode(' ')) }}">
+                <td class="col-reference">{{ $reference }}</td>                <td class="col-direction">{{ $direction->nom_direction }}</td>
                 <td class="col-services">
                     @if ($direction->services->isNotEmpty())
                         <div class="services-tags">
@@ -524,8 +524,7 @@
                         <button type="button" class="btn-actions" onclick="basculerMenu(this)">Actions <svg class="svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
                         <div class="menu-actions">
                             <button type="button" class="item-action item-consulter"
-                                    onclick="ouvrirModaleConsulter(@js(['reference' => 'DIR-' . str_pad($direction->id, 3, '0', STR_PAD_LEFT), 'nom' => $direction->nom_direction, 'services' => $direction->services->pluck('nom_service')]))">
-                                <span class="ic"><svg class="svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span> Consulter
+                                    onclick="ouvrirModaleConsulter(@js(['reference' => $reference, 'nom' => $direction->nom_direction, 'services' => $direction->services->pluck('nom_service')]))">                                <span class="ic"><svg class="svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span> Consulter
                             </button>
                             <a href="{{ route('admin.directions.edit', $direction) }}" class="item-action item-modifier">
                                 <span class="ic"><svg class="svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span> Modifier

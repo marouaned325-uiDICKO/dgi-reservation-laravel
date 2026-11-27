@@ -9,8 +9,7 @@ class Direction extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['nom_direction'];
-
+protected $fillable = ['code', 'nom_direction'];
     public function services()
     {
         return $this->hasMany(Service::class);
